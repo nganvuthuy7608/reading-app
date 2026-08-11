@@ -1,208 +1,68 @@
 <!DOCTYPE html>
-<html>
+<html lang="vi">
 <head>
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Reading App</title>
-
-<style>
-body {
-  font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-  margin: 0;
-  padding: 20px;
-  color: #fff;
-
-  background: url("https://img.pikbest.com/backgrounds/20250514/graphic-design-modern-abstract-background-social-media-web-banners-sale-3d-technology_11714011.jpg!sw800") no-repeat center center fixed;
-  background-size: cover;
-}
-
-/* lớp phủ tối để dễ đọc */
-.overlay {
-  background: rgba(0,0,0,0.75);
-  min-height: 100vh;
-  padding: 20px;
-}
-
-/* card nội dung */
-.card {
-  margin-top: 20px;
-  font-size: 20px;
-  line-height: 1.6;
-  background: rgba(255,255,255,0.05);
-  padding: 15px;
-  border-radius: 12px;
-}
-
-/* button */
-button {
-  padding: 10px 14px;
-  margin: 6px 4px;
-  border: none;
-  border-radius: 8px;
-  background: #222;
-  color: #fff;
-}
-
-/* stats */
-.stats {
-  margin-top: 15px;
-  font-size: 14px;
-  color: #ccc;
-}
-
-/* textarea */
-textarea {
-  width: 100%;
-  height: 100px;
-  margin-top: 10px;
-  border-radius: 8px;
-  padding: 10px;
-  border: none;
-}
-
-/* title */
-h2 {
-  margin-top: 0;
-}
-</style>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Thư viện đọc mỗi ngày</title>
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#f6f1e7" />
+<link rel="stylesheet" href="style.css" />
 </head>
-
 <body>
+  <div class="lib-header">
+    <h1>📚 Đọc mỗi ngày</h1>
+    <p>Chọn 1 cuốn để đọc phần hôm nay</p>
+  </div>
+  <ul class="lib-list" id="list"></ul>
 
-<div class="overlay">
-
-<h2>📚 Daily Reading</h2>
-
-<div class="card" id="text"></div>
-
-<div>
-  <button onclick="markDone()">✅ Done</button>
-  <button onclick="nextText()">🔁 Next</button>
-  <button onclick="resetAll()">♻️ Reset</button>
-</div>
-
-<div class="stats">
-  🔥 Streak: <span id="streak">0</span> days<br>
-  📊 Total Read: <span id="total">0</span><br>
-  📅 Today: <span id="today">0</span>
-</div>
-
-<h3>➕ Add new text</h3>
-<textarea id="newText" placeholder="Paste đoạn sách vào đây..."></textarea>
-<button onclick="addText()">Save</button>
-
-</div>
-
+<script src="app.js"></script>
 <script>
-let data = JSON.parse(localStorage.getItem("data")) || [];
-let stats = JSON.parse(localStorage.getItem("stats")) || {
-  streak: 0,
-  lastDate: null,
-  totalRead: 0
-};
-
-let currentIndex = null;
-
-function todayStr() {
-  return new Date().toISOString().split("T")[0];
-}
-
-function getUnread() {
-  return data.filter(d => !d.read);
-}
-
-function showRandom() {
-  let unread = getUnread();
-
-  if (unread.length === 0) {
-    document.getElementById("text").innerText = "🎉 You finished all!";
-    return;
+(function () {
+  const prefs = DR.loadPrefs();
+  if (!prefs.theme) {
+    prefs.theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+    DR.savePrefs(prefs);
   }
+  document.documentElement.setAttribute('data-theme', prefs.theme);
 
-  let random = unread[Math.floor(Math.random() * unread.length)];
-  currentIndex = data.indexOf(random);
-  document.getElementById("text").innerText = random.text;
-}
-
-function markDone() {
-  if (currentIndex !== null) {
-    let today = todayStr();
-
-    data[currentIndex].read = true;
-    data[currentIndex].date = today;
-
-    stats.totalRead++;
-
-    if (stats.lastDate === null) {
-      stats.streak = 1;
-    } else {
-      let last = new Date(stats.lastDate);
-      let now = new Date(today);
-      let diff = (now - last) / (1000 * 60 * 60 * 24);
-
-      if (diff === 1) {
-        stats.streak++;
-      } else if (diff > 1) {
-        stats.streak = 1;
+  fetch('library.json?_=' + Date.now())
+    .then(r => r.json())
+    .then(books => {
+      const list = document.getElementById('list');
+      if (!books.length) {
+        list.innerHTML = '<li class="lib-empty">Chưa có cuốn sách nào. Chạy epub_to_daily.py để thêm sách.</li>';
+        return;
       }
-    }
+      list.innerHTML = books.map(renderCard).join('');
+    })
+    .catch(() => {
+      document.getElementById('list').innerHTML = '<li class="lib-empty">Không tải được library.json</li>';
+    });
 
-    stats.lastDate = today;
-
-    save();
-    updateStats();
-    showRandom();
+  function renderCard(book) {
+    const unlocked = DR.unlockedDay(book.slug, book.total_days);
+    const streak = DR.streak(book.slug, book.total_days);
+    const finished = unlocked >= book.total_days && DR.isRead(book.slug, book.total_days);
+    const pct = Math.round((unlocked / book.total_days) * 100);
+    const statusText = finished
+      ? '🎉 Đã đọc xong'
+      : 'Hôm nay: phần ' + unlocked + '/' + book.total_days + ' · ~' + book.target_minutes + ' phút';
+    const streakText = streak > 0 ? '🔥 ' + streak : '';
+    return (
+      '<li><a class="lib-card" href="reader.html?book=' + encodeURIComponent(book.slug) + '">' +
+      '<div class="lib-card-title">' + escapeHtml(book.title) + '</div>' +
+      '<div class="lib-card-meta"><span>' + statusText + '</span><span class="streak">' + streakText + '</span></div>' +
+      '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
+      '</a></li>'
+    );
   }
-}
 
-function nextText() {
-  showRandom();
-}
-
-function addText() {
-  let text = document.getElementById("newText").value;
-
-  if (text.trim() !== "") {
-    data.push({ text: text, read: false });
-    save();
-    document.getElementById("newText").value = "";
-    alert("Added!");
+  function escapeHtml(s) {
+    return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
   }
-}
-
-function resetAll() {
-  data.forEach(d => {
-    d.read = false;
-    d.date = null;
-  });
-
-  stats = {
-    streak: 0,
-    lastDate: null,
-    totalRead: 0
-  };
-
-  save();
-  updateStats();
-  showRandom();
-}
-
-function save() {
-  localStorage.setItem("data", JSON.stringify(data));
-  localStorage.setItem("stats", JSON.stringify(stats));
-}
-
-function updateStats() {
-  document.getElementById("streak").innerText = stats.streak;
-  document.getElementById("total").innerText = stats.totalRead;
-
-  let today = todayStr();
-  let countToday = data.filter(d => d.date === today).length;
-  document.getElementById("today").innerText = countToday;
-}
-
-updateStats();
-showRandom();
+})();
 </script>
-
 </body>
 </html>

@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover" />
+<title>Đọc mỗi ngày</title>
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="theme-color" content="#f6f1e7" />
+<link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <p class="book-title"><a href="index.html">‹ Thư viện</a> · <span id="bookTitle">—</span></p>
+    <div class="progress-row">
+      <div>
+        <div class="day-label" id="dayLabel">Ngày —</div>
+        <div class="day-meta" id="dayMeta">—</div>
+      </div>
+      <div class="streak" id="streak"></div>
+    </div>
+    <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+  </header>
+
+  <div class="settings-row">
+    <button class="icon-btn" id="fontMinus" title="Chữ nhỏ hơn">A−</button>
+    <button class="icon-btn" id="fontPlus" title="Chữ lớn hơn">A+</button>
+    <button class="icon-btn" id="themeToggle" title="Sáng/Tối">◐</button>
+  </div>
+
+  <main>
+    <div class="reading" id="content">Đang tải…</div>
+  </main>
+
+  <div class="toolbar">
+    <div class="nav-group">
+      <button id="prevBtn">‹ Hôm trước</button>
+      <button id="nextBtn">Hôm sau ›</button>
+    </div>
+    <button class="primary" id="markBtn" disabled>Đánh dấu đã đọc</button>
+  </div>
+
+<script src="app.js"></script>
+<script>
+(function () {
+  const params = new URLSearchParams(location.search);
+  const slug = params.get('book');
+  if (!slug) {
+    document.getElementById('content').innerHTML = '<div class="empty-state">Thiếu tham số ?book=... — <a href="index.html">Về thư viện</a></div>';
+    return;
+  }
+
+  const prefs = DR.loadPrefs();
+  if (!prefs.theme) {
+    prefs.theme = (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches) ? 'dark' : 'light';
+  }
+  applyTheme();
+  applyFont();
+
+  let BOOK = null;
+
+  fetch('data/' + encodeURIComponent(slug) + '.json?_=' + Date.now())
+    .then(r => {
+      if (!r.ok) throw new Error('not found');
+      return r.json();
+    })
+    .then(data => {
+      BOOK = data;
+      render();
+    })
+    .catch(() => {
+      document.getElementById('content').innerHTML = '<div class="empty-state">Không tải được dữ liệu sách. <a href="index.html">Về thư viện</a></div>';
+    });
+
+  function applyTheme() {
+    document.documentElement.setAttribute('data-theme', prefs.theme);
+    document.getElementById('themeToggle').textContent = prefs.theme === 'dark' ? '☀' : '◐';
+  }
+  function applyFont() {
+    document.documentElement.style.setProperty('--font-size', prefs.fontSize + 'px');
+  }
+
+  function render() {
+    const unlocked = DR.unlockedDay(slug, BOOK.total_days);
+    const viewDay = DR.getViewDay(slug) || unlocked;
+    const dayData = BOOK.days.find(d => d.day === viewDay);
+
+    document.getElementById('bookTitle').textContent = BOOK.title;
+
+    if (!dayData) {
+      document.getElementById('content').innerHTML = '<div class="empty-state">🎉 Bạn đã đọc hết sách này rồi!</div>';
+      document.getElementById('dayLabel').textContent = 'Hoàn thành';
+      document.getElementById('dayMeta').textContent = BOOK.total_days + '/' + BOOK.total_days + ' phần';
+      document.getElementById('progressFill').style.width = '100%';
+      document.getElementById('markBtn').disabled = true;
+      document.getElementById('nextBtn').disabled = true;
+      document.getElementById('prevBtn').disabled = false;
+      return;
+    }
+
+    document.getElementById('content').innerHTML = dayData.html;
+
+    const isRead = DR.isRead(slug, viewDay);
+    const label = (viewDay === unlocked && !isRead) ? ('Ngày ' + viewDay + ' · Hôm nay') : ('Ngày ' + viewDay);
+    document.getElementById('dayLabel').textContent = label + (isRead ? ' ✓' : '');
+    document.getElementById('dayMeta').textContent =
+      'Phần ' + viewDay + '/' + BOOK.total_days + ' · ~' + dayData.minutes + ' phút';
+
+    document.getElementById('progressFill').style.width = Math.round((viewDay / BOOK.total_days) * 100) + '%';
+
+    document.getElementById('prevBtn').disabled = viewDay <= 1;
+    document.getElementById('nextBtn').disabled = viewDay >= unlocked || viewDay >= BOOK.total_days;
+
+    const markBtn = document.getElementById('markBtn');
+    markBtn.disabled = false;
+    markBtn.textContent = isRead ? 'Đã đọc ✓' : 'Đánh dấu đã đọc';
+
+    document.getElementById('streak').textContent = DR.streak(slug, BOOK.total_days) > 0
+      ? '🔥 ' + DR.streak(slug, BOOK.total_days) + ' ngày liên tục'
+      : '';
+
+    window.scrollTo(0, 0);
+  }
+
+  document.getElementById('prevBtn').addEventListener('click', () => {
+    const unlocked = DR.unlockedDay(slug, BOOK.total_days);
+    const viewDay = DR.getViewDay(slug) || unlocked;
+    DR.setViewDay(slug, Math.max(1, viewDay - 1));
+    render();
+  });
+  document.getElementById('nextBtn').addEventListener('click', () => {
+    const unlocked = DR.unlockedDay(slug, BOOK.total_days);
+    const viewDay = DR.getViewDay(slug) || unlocked;
+    DR.setViewDay(slug, Math.min(unlocked, viewDay + 1));
+    render();
+  });
+  document.getElementById('markBtn').addEventListener('click', () => {
+    const unlocked = DR.unlockedDay(slug, BOOK.total_days);
+    const viewDay = DR.getViewDay(slug) || unlocked;
+    DR.markRead(slug, viewDay);
+    render();
+  });
+  document.getElementById('fontMinus').addEventListener('click', () => {
+    prefs.fontSize = Math.max(14, prefs.fontSize - 1);
+    DR.savePrefs(prefs); applyFont();
+  });
+  document.getElementById('fontPlus').addEventListener('click', () => {
+    prefs.fontSize = Math.min(28, prefs.fontSize + 1);
+    DR.savePrefs(prefs); applyFont();
+  });
+  document.getElementById('themeToggle').addEventListener('click', () => {
+    prefs.theme = prefs.theme === 'dark' ? 'light' : 'dark';
+    DR.savePrefs(prefs); applyTheme();
+  });
+})();
+</script>
+</body>
+</html>
