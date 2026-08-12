@@ -14,6 +14,7 @@
   <div class="lib-header">
     <h1>📚 Đọc mỗi ngày</h1>
     <p>Chọn 1 cuốn để đọc phần hôm nay</p>
+    <p class="streak" id="streakHeader"></p>
   </div>
   <ul class="lib-list" id="list"></ul>
 
@@ -26,6 +27,9 @@
     DR.savePrefs(prefs);
   }
   document.documentElement.setAttribute('data-theme', prefs.theme);
+
+  const streakCount = DR.streak();
+  document.getElementById('streakHeader').textContent = streakCount > 0 ? '🔥 ' + streakCount + ' ngày liên tục' : '';
 
   fetch('library.json?_=' + Date.now())
     .then(r => r.json())
@@ -42,18 +46,27 @@
     });
 
   function renderCard(book) {
+    // Sách chưa từng mở ra đọc thì không tính là "đã bắt đầu" — không
+    // gọi DR.unlockedDay ở đây để tránh vô tình khởi động đồng hồ của sách.
+    if (!DR.hasStarted(book.slug)) {
+      return (
+        '<li><a class="lib-card" href="reader.html?book=' + encodeURIComponent(book.slug) + '">' +
+        '<div class="lib-card-title">' + escapeHtml(book.title) + '</div>' +
+        '<div class="lib-card-meta"><span>Chưa bắt đầu · ~' + book.target_minutes + ' phút/ngày</span></div>' +
+        '</a></li>'
+      );
+    }
+
     const unlocked = DR.unlockedDay(book.slug, book.total_days);
-    const streak = DR.streak(book.slug, book.total_days);
     const finished = unlocked >= book.total_days && DR.isRead(book.slug, book.total_days);
     const pct = Math.round((unlocked / book.total_days) * 100);
     const statusText = finished
       ? '🎉 Đã đọc xong'
-      : 'Hôm nay: phần ' + unlocked + '/' + book.total_days + ' · ~' + book.target_minutes + ' phút';
-    const streakText = streak > 0 ? '🔥 ' + streak : '';
+      : 'Đang đọc: phần ' + unlocked + '/' + book.total_days + ' · ~' + book.target_minutes + ' phút';
     return (
       '<li><a class="lib-card" href="reader.html?book=' + encodeURIComponent(book.slug) + '">' +
       '<div class="lib-card-title">' + escapeHtml(book.title) + '</div>' +
-      '<div class="lib-card-meta"><span>' + statusText + '</span><span class="streak">' + streakText + '</span></div>' +
+      '<div class="lib-card-meta"><span>' + statusText + '</span></div>' +
       '<div class="progress-bar"><div class="progress-fill" style="width:' + pct + '%"></div></div>' +
       '</a></li>'
     );

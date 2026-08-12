@@ -109,6 +109,7 @@ button:disabled { opacity: .4; cursor: default; }
 .lib-header { padding: 24px 20px 14px; }
 .lib-header h1 { margin: 0 0 4px; font-size: 22px; }
 .lib-header p { margin: 0; color: var(--muted); font-size: 14px; }
+.lib-header p.streak { margin-top: 6px; }
 .lib-list { list-style: none; margin: 0; padding: 0 16px 40px; display: flex; flex-direction: column; gap: 10px; }
 .lib-card {
   display: block;

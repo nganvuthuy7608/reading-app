@@ -116,9 +116,8 @@
     markBtn.disabled = false;
     markBtn.textContent = isRead ? 'Đã đọc ✓' : 'Đánh dấu đã đọc';
 
-    document.getElementById('streak').textContent = DR.streak(slug, BOOK.total_days) > 0
-      ? '🔥 ' + DR.streak(slug, BOOK.total_days) + ' ngày liên tục'
-      : '';
+    const streakCount = DR.streak();
+    document.getElementById('streak').textContent = streakCount > 0 ? '🔥 ' + streakCount + ' ngày liên tục' : '';
 
     window.scrollTo(0, 0);
   }
